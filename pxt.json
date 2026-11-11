@@ -1,0 +1,52 @@
+{
+    "name": "grele-binaire",
+    "description": "Jeu de réflexes en binaire pour le Calliope mini 3 avec GameKit : bascule quatre bits, touche le bon paquet de données et protège le noyau.",
+    "license": "MIT",
+    "dependencies": {
+        "device": "*",
+        "settings": "*",
+        "hw---n3": "*"
+    },
+    "files": [
+        "reglages-jeu.ts",
+        "noyau-reglages.ts",
+        "noyau-hasard.ts",
+        "noyau-touches.ts",
+        "noyau-textes.ts",
+        "noyau-sauvegarde.ts",
+        "noyau-son.ts",
+        "noyau-ecran.ts",
+        "noyau-tutoriel.ts",
+        "noyau-deroulement.ts",
+        "textes.ts",
+        "valeurs.ts",
+        "dessins.ts",
+        "bruitages.ts",
+        "progression.ts",
+        "vagues.ts",
+        "regles.ts",
+        "jeu.ts",
+        "panneau.ts",
+        "cinema.ts",
+        "pages.ts",
+        "tutoriel.ts",
+        "main.ts",
+        "README.md"
+    ],
+    "testFiles": [],
+    "targetVersions": {
+        "branch": "master",
+        "tag": "v4.2.1",
+        "target": "4.2.1",
+        "pxt": "13.2.1"
+    },
+    "preferredEditor": "tsprj",
+    "screenSize": {
+        "width": 160,
+        "height": 120
+    },
+    "palette": [
+        "#000000", "#ffffff", "#35e07a", "#148a46", "#f5e04b", "#0f2a1c", "#7df0a8", "#ff3b4a",
+        "#9aa3b5", "#4a5570", "#06160e", "#0d3321", "#9dffc8", "#b8ff5c", "#2a1440", "#06080f"
+    ]
+}
