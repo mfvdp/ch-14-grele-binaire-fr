@@ -627,7 +627,7 @@ namespace Regles {
         // seulement avec une cible visible
         if (fenetreRestante > 0 && arretFenetre == 0 && (pareFeuActif || nombreVisibles() > 0)) {
             resteFenetre += ms * vitessePct
-            const d = (resteFenetre / 100) | 0
+            const d = Math.idiv(resteFenetre, 100)
             resteFenetre -= d * 100; fenetreRestante -= d
             if (fenetreRestante <= 0) { fenetreRestante = 0; comboActuel = 0; palierActuel = 0 } // sans bruit
         }
@@ -649,7 +649,7 @@ namespace Regles {
         }
         // les paquets descendent (un paquet arrêté reste à son arretY et clignote encore dans la zone d'alerte)
         const visibleQ = visibleY * Q, alerteQ = alerteY * Q,
-            fuiteQ = fuiteY * Q, facteur10 = ms * vitessePct / 10
+            fuiteQ = fuiteY * Q, facteur10 = Math.idiv(ms * vitessePct, 10)
         for (let i = 0; i < N; i++) {
             const t = pType[i]
             if (t == Paquet.Aucun) continue
@@ -675,7 +675,7 @@ namespace Regles {
         }
         // le pare-feu descend ; une sonde toutes les 4 s (au même rythme que la descente)
         if (pareFeuActif) {
-            pareFeuYq += (vitessePareFeu10 * facteur10 / 10) | 0
+            pareFeuYq += Math.idiv(vitessePareFeu10 * facteur10, 10)
             if (pareFeuYq >= fuiteQ) {
                 signaler(EV_PAREFEU_FUITE, 0, 0, 0)
                 melangerBriques()
@@ -791,14 +791,17 @@ namespace Regles {
     export function valeurPaquet(i: number): number { return pValeur[i] }
     export function valeur2Paquet(i: number): number { return pValeur2[i] }
     export function couloirPaquet(i: number): number { return pCouloir[i] }
-    export function yPaquet(i: number): number { return Math.floor(pYq[i] / Q) }        // pixels
+    // pixels, arrondis vers le bas (aussi au-dessus de l'écran, où y est négatif). Math.idiv reste un nombre entier ; a
+    // / b mettrait un nouveau nombre en mémoire pour chaque paquet à chaque image
+    function enPx(q: number): number { return Math.idiv(q + 100 * Q, Q) - 100 }
+    export function yPaquet(i: number): number { return enPx(pYq[i]) }
     export function impactsPaquet(i: number): number { return pImpacts[i] }
     export function estEnAlerte(i: number): boolean { return (pMarques[i] & M_ALERTE) != 0 }
     export function estPresent(i: number): boolean { return pType[i] != Paquet.Aucun }
     // sonde du pare-feu
     export function estSonde(i: number): boolean { return (pMarques[i] & M_SONDE) != 0 }
     export function estPareFeuActif(): boolean { return pareFeuActif }
-    export function pareFeuY(): number { return Math.floor(pareFeuYq / Q) }
+    export function pareFeuY(): number { return enPx(pareFeuYq) }
     export function nbBriques(): number { return totalBriques }
     export function coucheActive(): number { return numeroCouche }
     export function estBriqueIntacte(i: number): boolean { return bIntacte[i] != 0 }

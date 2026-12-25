@@ -35,8 +35,54 @@ namespace Son {
     // Arrête tous les sons du mixeur en cours (tous les tampons de playInstructions).
     // C'est l'appel interne de music.stopAllSounds(). Le modèle ne lance jamais de mélodies ni de chansons :
     // le reste de stopAllSounds n'aurait rien à arrêter, et l'appeler ajouterait 14 736 octets au programme.
+    // Sur la Calliope mini, seul le frein d'urgence de versMixeur peut l'appeler : juste après un arrêt, le mixeur n'a
+    // rien à jouer et donne un bloc vide à la sortie du son. Elle peut alors rester bloquée jusqu'au prochain
+    // redémarrage. Chaque nouveau son reste en mémoire, jusqu'à ce qu'elle soit pleine et que le jeu plante.
     //% shim=music::stopPlaying
     function arreterMixeur(): void { }
+
+    // Bilan de la mémoire : nombre de nettoyages (octet 0), taille (octet 8), octets libres (octet 12).
+    // Dans le simulateur, il n'y a pas de bilan (null).
+    //% shim=pxt::getGCStats
+    function bilanMemoire(): Buffer { return null }
+
+    const sonsEnCours: Buffer[] = []            // sons donnés au mixeur, peut-être encore en cours
+    const finDesSons: number[] = []             // moment où chacun est fini
+    let dernierFrein = 0                        // nombre de nettoyages au dernier frein d'urgence (0 : aucun)
+
+    // Donne un tampon au mixeur. Le mixeur le lit pendant que le son joue, et couperSons() écrit dedans : ne donne
+    // jamais un tampon dont on a encore besoin. Frein d'urgence : s'il reste moins d'un huitième de la mémoire, il
+    // arrête le mixeur (au plus une fois par nettoyage).
+    function versMixeur(b: Buffer): void {
+        const instant = control.millis()
+        for (let i = sonsEnCours.length - 1; i >= 0; i--)
+            if (finDesSons[i] <= instant) { sonsEnCours.removeAt(i); finDesSons.removeAt(i) }
+        const m = bilanMemoire()
+        if (m && m.getNumber(NumberFormat.UInt32LE, 12) * 8 < m.getNumber(NumberFormat.UInt32LE, 8)) {
+            const passage = m.getNumber(NumberFormat.UInt32LE, 0)
+            if (passage != dernierFrein) { dernierFrein = passage; arreterMixeur() }
+        }
+        let ms = 50
+        for (let o = 0; o < b.length; o += 12) ms += b.getNumber(NumberFormat.UInt16LE, o + 4)
+        sonsEnCours.push(b)
+        finDesSons.push(instant + ms)
+        music.playInstructions(0, b)
+    }
+
+    // Rend muet chaque son en cours sans arrêter le mixeur : l'onde 0 est le silence, et avec 1 ms les étapes suivantes
+    // sont tout de suite finies. Le simulateur joue une copie du tampon ; là (pas de bilan de la mémoire), on arrête
+    // donc le mixeur.
+    function couperSons(): void {
+        if (!bilanMemoire()) arreterMixeur()
+        while (sonsEnCours.length) {
+            const b = sonsEnCours.pop()
+            finDesSons.pop()
+            for (let o = 0; o < b.length; o += 12) {
+                b.setNumber(NumberFormat.UInt8LE, o, 0)
+                b.setNumber(NumberFormat.UInt16LE, o + 4, 1)
+            }
+        }
+    }
 
     // ---- volume ----
     // Lit « #volume » (absent : cran 3 = 192, rien n'est écrit ; une valeur étrangère va au cran le plus proche),
@@ -144,15 +190,15 @@ namespace Son {
     }
 
     // Joue un bruitage si sa priorité est au moins celle du son en cours, ou si le son en cours est fini.
-    // Une seule voix : un bruitage ou un jingle en cours est coupé (arreterMixeur) avant le nouveau.
+    // Une seule voix : un bruitage ou un jingle en cours est rendu muet (couperSons) avant le nouveau.
     // Pendant la musique de l'intro, les bruitages sont seulement mélangés, la musique n'est jamais coupée.
     export function jouer(id: number): void {
         if (numeroCran == 0 || id < 0 || id >= effetTampon.length || !effetTampon[id]) return
         const instant = control.millis()
         const occupe = instant < occupeJusque
         if (occupe && effetPriorite[id] < occupePriorite) return
-        if (occupe && !musiqueEnCours) arreterMixeur()
-        music.playInstructions(0, effetTampon[id])
+        if (occupe && !musiqueEnCours) couperSons()
+        versMixeur(effetTampon[id].slice(0))
         occupeJusque = instant + effetDuree[id]
         occupePriorite = effetPriorite[id]
     }
@@ -252,21 +298,21 @@ namespace Son {
             const o = noteSuivante * OCTETS_NOTE
             const moment = musique.getNumber(NumberFormat.UInt16LE, o)
             if (moment > t) break
-            if (t - moment <= Noyau.MUSIQUE_TROP_TARD_MS) music.playInstructions(0, tamponNote(o, sommet))
+            if (t - moment <= Noyau.MUSIQUE_TROP_TARD_MS) versMixeur(tamponNote(o, sommet))
             noteSuivante++
         }
     }
 
     export function notesMusique(): number { return nombreNotes }
 
-    // Arrête tous les sons du mixeur et la musique (libère le tampon de la musique).
+    // Rend muets tous les sons et arrête la musique (libère le tampon de la musique).
     export function arreterTout(): void {
         musiqueEnCours = false
         musique = null
         nombreNotes = 0
         noteSuivante = 0
         occupeJusque = 0
-        arreterMixeur()
+        couperSons()
     }
 
     // ---- jingles (un tampon chacun ; n'importe quel bruitage les coupe) ----
@@ -290,7 +336,7 @@ namespace Son {
         remplirInstruction(b, n++, SINUS, C7, 40, tenue, 0, C7)
         remplirInstruction(b, n++, CARRE, G6, 60, 0, 0, G6)
         remplirInstruction(b, n++, CARRE, G6, 120, Math.idiv(sommet * 4, 5), 0, G6)
-        music.playInstructions(0, b.slice(0, n * 12))
+        versMixeur(b.slice(0, n * 12))
         occupeJusque = control.millis() + 1020
         occupePriorite = 0
     }
@@ -299,7 +345,7 @@ namespace Son {
     // silence. Sans valeur : une petite montée neutre. Chaque jeu devrait donner son propre motif.
     export function jouerMotifTitre(hauteurs?: number[], tempsMs?: number): void {
         if (musiqueEnCours) { musiqueEnCours = false; musique = null }
-        arreterMixeur()
+        couperSons()
         if (numeroCran == 0) return
         if (!hauteurs || hauteurs.length == 0) hauteurs = [C6, E6, G6, 0, E6, G6, C7]
         const temps = tempsMs && tempsMs >= 120 ? tempsMs : 600
@@ -315,7 +361,7 @@ namespace Son {
             remplirInstruction(b, n++, SINUS, hz || E6, (dernier ? temps + 200 : temps) - 55, v, tenue, hz || E6)
             remplirInstruction(b, n++, SINUS, hz || E6, 40, tenue, 0, hz || E6)
         }
-        music.playInstructions(0, b)
+        versMixeur(b)
         occupeJusque = control.millis() + temps * hauteurs.length + 200
         occupePriorite = 0
     }
